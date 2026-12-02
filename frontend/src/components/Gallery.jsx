@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { clearPhotos, deletePhoto, listPhotos, preparePhoto, savePhoto, storageMessage, updateJournal, updateFilmRecipe } from "../services/gallery.js";
 import GalleryLightbox from "./GalleryLightbox.jsx";
+import GalleryBackup from "./GalleryBackup.jsx";
 import { formatExif } from "../services/exif.js";
 
 function useBlobUrl(blob) {
@@ -150,6 +151,30 @@ export default function Gallery() {
   const openPhoto = useCallback(photo => setExpanded({ photo }), []);
   const closeLightbox = useCallback(() => setExpanded(null), []);
 
+  async function runBackupTask(task) {
+    if (!ready || locked.current) return;
+    locked.current = true;
+    setBusy(true);
+    setErrors([]);
+    setStatus("");
+    let completed = false;
+    try {
+      const result = await task(setStatus);
+      completed = true;
+      setStatus(result.message);
+      if (result.changed) {
+        channel.current?.postMessage("changed");
+        await refresh();
+      }
+    } catch (error) {
+      if (!completed) setStatus("");
+      setErrors([storageMessage(error)]);
+    } finally {
+      locked.current = false;
+      setBusy(false);
+    }
+  }
+
   async function saveJournal(id, values) {
     const updated = await updateJournal(id, values);
     applyPhotoUpdate(updated);
@@ -189,6 +214,7 @@ export default function Gallery() {
         {photos.length > 0 && chooseButton}{photos.length > 0 && <button className="remove-button" disabled={busy || !ready} onClick={removeAll}>Xóa tất cả</button>}
       </div>
     </div>
+    <GalleryBackup ready={ready} busy={busy} photos={photos} onRun={runBackupTask} />
     <input ref={input} type="file" multiple accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" aria-label="Thêm ảnh vào Gallery" hidden
       onChange={event => { void addFiles(Array.from(event.target.files)); event.target.value = ""; }} />
     {!ready ? <p role="status">Đang mở thư viện ảnh…</p> : photos.length && visiblePhotos.length ?

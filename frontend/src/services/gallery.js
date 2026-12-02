@@ -1,6 +1,7 @@
 import { readExif } from "./exif.js";
 import { normalizeJournal } from "./journal.js";
 import { normalizeFilmRecipe } from "./filmRecipe.js";
+import { draftFields, draftValues } from "./photoDraft.js";
 const DATABASE = "fujiframe-gallery";
 let connection;
 
@@ -28,10 +29,17 @@ async function transact(stores, mode, operation) {
   const database = await openDatabase();
   return new Promise((resolve, reject) => {
     const transaction = database.transaction(stores, mode);
-    const request = operation(transaction);
+    let request;
+    let operationError;
     transaction.oncomplete = () => resolve(request?.result);
-    transaction.onabort = () => reject(transaction.error || new Error("Không thể lưu thay đổi."));
-    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(operationError || transaction.error || new Error("Không thể lưu thay đổi."));
+    try {
+      request = operation(transaction);
+    } catch (error) {
+      // A synchronous add/put error does not automatically roll back earlier writes.
+      operationError = error;
+      transaction.abort();
+    }
   });
 }
 
@@ -63,6 +71,43 @@ export function savePhoto(photo, blob) {
   });
 }
 
+// Read metadata and originals from the same snapshot, even if another tab edits.
+export async function gallerySnapshot(photoIds = null) {
+  if (photoIds !== null && (!Array.isArray(photoIds) || !photoIds.length || photoIds.some(id => typeof id !== "string" || !id))) {
+    throw new Error("Hãy chọn ít nhất một ảnh để sao lưu.");
+  }
+  let photos;
+  const originals = [];
+  const selected = photoIds === null ? null : new Set(photoIds);
+  await transact(["photos", "originals"], "readonly", tx => {
+    const photoRequest = tx.objectStore("photos").getAll();
+    photoRequest.onsuccess = () => {
+      photos = selected ? photoRequest.result.filter(photo => selected.has(photo.id)) : photoRequest.result;
+      for (const photo of photos) {
+        const request = tx.objectStore("originals").get(photo.id);
+        request.onsuccess = () => { if (request.result) originals.push(request.result); };
+      }
+    };
+  });
+  if (selected && photos.length !== selected.size) throw new Error("Một ảnh đã chọn không còn trong thư viện. Hãy kiểm tra lại lựa chọn.");
+  const blobs = new Map(originals.map(record => [record.id, record.blob]));
+  return photos.sort((a, b) => a.addedAt - b.addedAt || a.id.localeCompare(b.id)).map(photo => {
+    const blob = blobs.get(photo.id);
+    if (!blob) throw new Error(`Thiếu ảnh gốc: ${photo.name}. Không thể tạo bản sao lưu đầy đủ.`);
+    return { photo, blob };
+  });
+}
+
+// All images are validated before entering this transaction. add() never overwrites.
+export function addRestoredPhotos(entries) {
+  return transact(["photos", "originals"], "readwrite", tx => {
+    for (const { photo, blob } of entries) {
+      tx.objectStore("photos").add(photo);
+      tx.objectStore("originals").add({ id: photo.id, blob });
+    }
+  });
+}
+
 export function deletePhoto(id) {
   return transact(["photos", "originals"], "readwrite", tx => {
     tx.objectStore("photos").delete(id);
@@ -71,21 +116,51 @@ export function deletePhoto(id) {
 }
 
 export function updateJournal(id, values) {
-  return updatePhotoDetails(id, { journal: normalizeJournal(values) });
+  return updatePhotoDetails(id, "journal", normalizeJournal(values));
 }
 
 export function updateFilmRecipe(id, values) {
-  return updatePhotoDetails(id, { recipe: normalizeFilmRecipe(values) });
+  return updatePhotoDetails(id, "recipe", normalizeFilmRecipe(values));
 }
 
-async function updatePhotoDetails(id, details) {
+function updatePhotoDetails(id, kind, values) {
+  return changePhoto(id, photo => {
+    const drafts = { ...photo.drafts };
+    delete drafts[kind];
+    return { ...photo, [kind]: values, drafts };
+  });
+}
+
+export async function readPhotoDraft(id, kind) {
+  draftFields(kind);
+  const photo = await transact(["photos"], "readonly", tx => tx.objectStore("photos").get(id));
+  if (!photo) throw new Error("Ảnh đã được xóa. Hãy tải lại Gallery.");
+  const record = photo.drafts?.[kind];
+  return record ? draftValues(kind, record.values) : null;
+}
+
+export function savePhotoDraft(id, kind, values) {
+  const record = { values: draftValues(kind, values), updatedAt: Date.now() };
+  return changePhoto(id, photo => ({ ...photo, drafts: { ...photo.drafts, [kind]: record } }));
+}
+
+export function discardPhotoDraft(id, kind) {
+  draftFields(kind);
+  return changePhoto(id, photo => {
+    const drafts = { ...photo.drafts };
+    delete drafts[kind];
+    return { ...photo, drafts };
+  });
+}
+
+async function changePhoto(id, change) {
   let updated;
   await transact(["photos"], "readwrite", tx => {
     const store = tx.objectStore("photos");
     const request = store.get(id);
     request.onsuccess = () => {
       if (!request.result) return;
-      updated = { ...request.result, ...details };
+      updated = change(request.result);
       store.put(updated);
     };
   });
