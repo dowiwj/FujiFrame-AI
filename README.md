@@ -1,41 +1,43 @@
 # FujiFrame AI
 
-FujiFrame AI is a local photography workspace with a light editorial Gallery, a dark Studio and a browser-local Color Lab. The Gallery stores multiple JPEG, PNG and WebP originals in IndexedDB and displays thumbnails in a responsive masonry layout. It reads available camera EXIF locally and supports manually entered photo journals, collection filtering and Film Recipes. The Studio reads one JPEG or PNG through the local FastAPI service. Switching views preserves the Studio selection, and both Gallery and Studio support a lightbox. Color Lab offers non-destructive preview adjustments and PNG export.
+**Không gian nhiếp ảnh cá nhân, nhật ký Film Recipe và công cụ phân tích ảnh chạy cục bộ.**
 
-## Current progress
+FujiFrame AI đặt ảnh ở trung tâm: Gallery trình bày ảnh theo phong cách biên tập, Studio hỗ trợ tìm hiểu đặc tính kỹ thuật, còn Color Lab cho phép thử chỉnh màu mà không ghi đè ảnh gốc. Các phép phân tích hiện tại dựa trên xử lý ảnh và quy tắc có thể giải thích; dự án chưa tích hợp mô hình học máy.
 
-- Phase 1 foundation: local Gallery import and storage, thumbnails, loading/error states, and available camera/lens/exposure EXIF. Responsive CSS is present; visual regression verification is still pending.
-- Phase 2 in progress: Gallery lightbox with previous/next controls, manual photo journals, collection assignment/filtering and manual Film Recipes. Dedicated local photo pages are available; further portfolio polish remains future work.
-- Phase 3 in progress: Studio reports histogram, exposure, contrast, color and reference sharpness metrics, with explainable editing suggestions. Applying edits and machine-learning models are not implemented.
-- Phase 4: Color Lab preview with tonal and color adjustments, HSL bands, Tone Curve points, Film Grain, style presets, Before/After, Reset and PNG export. Advanced RAW editing and full-resolution export are not supported.
+## Mục lục
 
-### Color Lab preview
+- [Tính năng và tiến độ](#tính-năng-và-tiến-độ)
+- [Công nghệ](#công-nghệ)
+- [Bắt đầu trên Windows](#bắt-đầu-trên-windows)
+- [Gallery và nhật ký ảnh](#gallery-và-nhật-ký-ảnh)
+- [Color Lab](#color-lab)
+- [Studio và API](#studio-và-api)
+- [Kiểm thử](#kiểm-thử)
+- [Cấu trúc dự án](#cấu-trúc-dự-án)
+- [Quyền riêng tư và giới hạn](#quyền-riêng-tư-và-giới-hạn)
 
-Open **Color Lab** and choose or drop one JPEG, PNG or WebP (up to 32 MiB / 64 MP). Processing stays in the browser and does not call the Backend. The preview preserves the aspect ratio and is limited to 1600 pixels on the longest edge. Browser decoding determines orientation/color conversion and the displayed frame for animated formats. The working canvas uses 8-bit sRGB; this is not a RAW or wide-gamut editor.
+## Tính năng và tiến độ
 
-Exposure (-3 to +3 EV) decodes sRGB channels to linear light, multiplies by `2^EV`, clips to [0,1], and re-encodes to sRGB. Contrast (-100 to +100) then applies a slope of `2^(contrast/100)` around encoded midpoint 0.5, followed by clipping. Highlights/Shadows use luminance-weighted offsets; Temperature/Tint use simple channel shifts. Saturation/Vibrance and the eight HSL bands operate in HSL space. The three Tone Curve controls change output at 25%, 50% and 75%, with linear interpolation between control points. Film Grain adds deterministic monochrome noise. Alpha remains unchanged. These are project controls, not an exact match for Photoshop or Fujifilm processing. Clipped highlights are not recovered.
+| Khu vực | Tình trạng hiện tại |
+| --- | --- |
+| Gallery | Nhập nhiều ảnh JPEG, PNG, WebP; lưu ảnh gốc và thumbnail trong IndexedDB; bố cục masonry, trạng thái tải/lỗi và đọc EXIF khả dụng. CSS responsive đã có, kiểm thử trực quan hồi quy còn cần thực hiện. |
+| Photography Journal | Lightbox có điều hướng, trang chi tiết cục bộ, nhật ký nhập tay, bộ sưu tập và Film Recipe. Trải nghiệm portfolio vẫn đang được hoàn thiện. |
+| Studio | Histogram, phân tích phân bố sáng, tương phản, màu, chỉ số độ nét tham khảo và gợi ý chỉnh sửa có giải thích. Chưa tự áp dụng chỉnh sửa hoặc dùng mô hình học máy. |
+| Color Lab | Xem trước các điều chỉnh tông màu, màu sắc, HSL, Tone Curve và Film Grain; preset mô phỏng, Before/After, Reset và xuất PNG. Chưa hỗ trợ chỉnh RAW nâng cao hoặc xuất độ phân giải gốc. |
 
-The optional Classic Chrome-inspired and Velvia-inspired presets are artistic approximations, not reproductions of Fujifilm's proprietary rendering. Choosing a preset starts from neutral settings; moving a slider makes it a custom edit.
+> **Tính năng đang phát triển:** phần lưu nháp và sao lưu Gallery mô tả bên dưới phụ thuộc vào các thay đổi frontend hiện chưa được commit cùng README này. Khi lấy riêng phiên bản đã commit, các tính năng đó có thể chưa có.
 
-Every adjustment starts from the same unedited preview pixels. **Xem trước** temporarily shows those pixels; changing a slider returns to the edited view. **Reset** restores every control to zero. Switching tabs preserves the current session; replacing/removing the image or reloading clears edits. Preview adjustments do not update Studio analysis or Gallery data. Original image bytes and metadata are never rewritten. **Export PNG** downloads the adjusted preview, even while Before is displayed. Export is limited to the preview resolution (longest edge at most 1600 px), contains no original EXIF, and does not replace the source file.
+## Công nghệ
 
-Open a Gallery photo, scroll below the image, and choose **Chỉnh sửa nhật ký** to enter a title, collection, location or description. **Lưu nhật ký** persists these fields in the browser; **Hủy** discards the form draft. Each photo can belong to one named collection; the Gallery filter lists collections that currently contain photos. Empty titles fall back to the original filename. Journal values are explicitly user-entered and stored separately from extracted EXIF; saving a journal never rewrites the original image. Save before navigating to another photo or closing the lightbox. Other open Gallery tabs are notified after saving.
+- **Frontend:** React, Vite, Tailwind CSS và JavaScript; đọc EXIF bằng `exifr`.
+- **Backend:** Python 3.12, FastAPI và Pillow.
+- **Lưu trữ Gallery:** IndexedDB trong trình duyệt; không cần dịch vụ lưu trữ bên ngoài.
 
-EXIF extraction currently includes camera make/model, lens, focal length, aperture, shutter speed, ISO and capture date when present. Missing values are omitted. GPS and Fujifilm recipes are not extracted or inferred.
+## Bắt đầu trên Windows
 
-### Film Recipe journal
+Chuẩn bị Python 3.12, Node.js và npm. Cấu hình đã được thử với Python 3.12.10 64-bit và Node.js 26.13.1. Mở hai cửa sổ PowerShell tại thư mục gốc của dự án.
 
-In the Gallery lightbox, scroll below the photo journal and choose **Thêm recipe**. Enter only known settings supported by your camera, then choose **Lưu recipe**. All fields are optional: Film Simulation, Dynamic Range, White Balance, WB Shift, Highlight/Shadow Tone, Color, Sharpness, Noise Reduction, Grain Effect, Color Chrome Effect, Color Chrome FX Blue and Clarity. A recipe name and notes about post-processing can also be recorded. Clear all fields and save to remove the recipe entry without removing the photo.
-
-Recipes store user-entered text with explicit `manual` provenance, separately from EXIF and journal data. Unknown fields are omitted; zero and signed values are preserved. Settings are not validated against a camera-specific capability database. No settings are inferred from image colors, no Fujifilm MakerNotes are decoded, and saving does not apply color adjustments or rewrite the original file. Light and post-processing can also affect the final colors.
-
-The lightbox asks before abandoning unsaved recipe edits and prevents navigation while a recipe save is pending. Browser reloads can still discard drafts. Saved recipes persist in the same browser storage as the Gallery. Concurrent recipe edits in different tabs use the last successful save; they are not merged.
-
-## Run on Windows
-
-Use Python 3.12 and Node.js with npm. This setup was tested with 64-bit Python 3.12.10 and Node.js 26.13.1. Open two PowerShell terminals in the project root.
-
-### Terminal 1 — Backend
+### 1. Khởi chạy backend
 
 ```powershell
 py -3.12 -m venv .venv
@@ -43,9 +45,9 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
 
-If your Python installation exposes a versioned executable instead of the Windows launcher, use `python3.12.exe -m venv .venv` for the first command. On subsequent runs only the Uvicorn command is needed. The health endpoint is available at [local API health](http://127.0.0.1:8000/api/health).
+Nếu máy dùng executable theo phiên bản thay vì Windows launcher, có thể dùng `python3.12.exe -m venv .venv` cho lệnh đầu tiên. Những lần chạy sau chỉ cần lệnh Uvicorn. Kiểm tra dịch vụ tại [API health](http://127.0.0.1:8000/api/health).
 
-### Terminal 2 — Frontend
+### 2. Khởi chạy frontend
 
 ```powershell
 Set-Location frontend
@@ -53,91 +55,132 @@ npm.cmd ci
 npm.cmd run dev
 ```
 
-Open [FujiFrame Studio](http://127.0.0.1:5173). In Gallery, use **Thêm ảnh** or drop multiple JPEG, PNG or WebP files, up to 32 MiB and 64 million pixels each. **Xóa tất cả** asks for confirmation. Originals and thumbnails are saved atomically in IndexedDB and survive page reloads and browser restarts. Gallery storage belongs to the current browser profile and origin, so `localhost` and `127.0.0.1` have separate libraries. Clearing site data removes these images, and browser storage policies can also evict data. Keep your source files as a backup.
+Mở [FujiFrame AI](http://127.0.0.1:5173). Những lần sau, chạy `npm.cmd run dev` trong thư mục `frontend`. Nhấn `Ctrl+C` ở từng terminal để dừng dịch vụ.
 
-In AI Studio, choose **Chọn ảnh** or drop one JPEG or PNG to read its metadata and analyze its pixels. Use **Đổi ảnh**, **Gỡ ảnh**, or **Thử đọc lại** to manage the Studio selection independently of the Gallery. On subsequent runs use `npm.cmd run dev` from `frontend`. Stop each service with `Ctrl+C`.
+## Gallery và nhật ký ảnh
 
-## How the Studio upload works
+Trong Gallery, chọn **Thêm ảnh** hoặc kéo thả nhiều file JPEG, PNG hay WebP, tối đa **32 MiB và 64 triệu pixel mỗi ảnh**. Ảnh gốc và thumbnail được lưu cùng một giao dịch IndexedDB, tồn tại sau khi tải lại trang hoặc khởi động lại trình duyệt. **Xóa tất cả** yêu cầu xác nhận.
 
-1. React creates a browser-local preview of the selected file. Replacing the file clears the previous result and cancels any pending upload from the interface.
-2. Selecting an image sends a single multipart field named `file` to `POST /api/images/upload`. Vite forwards `/api` requests to FastAPI on loopback.
-3. The Backend accepts files up to **32 MiB** and **64,000,000 pixels**. Pillow identifies the format from the content, checks the file structure and decodes the image before returning metadata and histogram analysis. Width and height describe the stored pixel grid before EXIF display rotation.
-4. Backend file handling is scoped to the request. The multipart parser may spool large uploads to a temporary file. Reloading the page clears the Studio selection. Gallery originals remain in browser-local IndexedDB.
+Mở một ảnh để xem lightbox; chọn **Chi tiết** để mở trang riêng với ảnh đầy đủ, nhật ký, EXIF và Film Recipe đã lưu. URL dạng hash hỗ trợ tải lại và nút Back/Forward mà không cần định tuyến trên server. Nếu ảnh không còn tồn tại, trang hiển thị lỗi và cho phép thử lại. Chỉnh sửa thông tin trong lightbox. Liên kết chỉ tham chiếu bản ghi trong trình duyệt hiện tại, không công khai hoặc chuyển ảnh sang thiết bị khác.
 
-The following is a metadata-only excerpt from an earlier JPEG check. Responses now also contain an `analysis` object described below.
+### EXIF và nhật ký
+
+Khi có dữ liệu, Gallery đọc hãng và mẫu máy ảnh, ống kính, tiêu cự, khẩu độ, tốc độ màn trập, ISO và ngày chụp. Trường không có dữ liệu được bỏ qua; GPS và Fujifilm Film Recipe không được trích xuất hoặc suy đoán.
+
+Trong lightbox, chọn **Chỉnh sửa nhật ký** để nhập tiêu đề, bộ sưu tập, địa điểm và mô tả; chọn **Lưu nhật ký** để lưu hoặc **Hủy** để bỏ bản nháp. Mỗi ảnh thuộc tối đa một bộ sưu tập có tên; bộ lọc chỉ liệt kê các bộ sưu tập đang có ảnh. Tiêu đề trống dùng tên file gốc. Thông tin nhập tay được lưu riêng với EXIF và không ghi lại ảnh gốc.
+
+### Film Recipe
+
+Chọn **Thêm recipe** bên dưới nhật ký, nhập các thông số đã biết và được máy hỗ trợ, sau đó chọn **Lưu recipe**. Mọi trường đều tùy chọn: Film Simulation, Dynamic Range, White Balance, WB Shift, Highlight/Shadow Tone, Color, Sharpness, Noise Reduction, Grain Effect, Color Chrome Effect, Color Chrome FX Blue và Clarity. Có thể ghi tên recipe và ghi chú hậu kỳ. Xóa hết các trường rồi lưu để xóa recipe mà không xóa ảnh.
+
+Recipe được lưu với nguồn `manual`, tách khỏi EXIF và nhật ký. Giá trị bằng không và giá trị có dấu được giữ nguyên. Dự án chưa có cơ sở dữ liệu kiểm tra khả năng theo từng dòng máy, không giải mã Fujifilm MakerNotes và không suy đoán recipe từ màu ảnh. Lưu recipe không áp dụng chỉnh màu; ánh sáng và hậu kỳ cũng có thể ảnh hưởng đến ảnh cuối cùng.
+
+### Khôi phục bản nháp cục bộ
+
+Thông tin nhật ký và recipe đang nhập được sao lưu riêng vào IndexedDB sau mỗi thay đổi. Hãy đợi thông báo **Đã lưu bản nháp trên trình duyệt** trước khi đóng trang. Mở lại ảnh sẽ khôi phục từng biểu mẫu, kể cả nội dung chưa hoàn tất, khoảng trắng và trường đã xóa. Bản nháp không cập nhật dữ liệu chính thức: dùng **Lưu nhật ký** hoặc **Lưu recipe** để lưu; **Hủy** chỉ xóa bản nháp của biểu mẫu tương ứng.
+
+Bản nháp nằm trong trường `drafts` của bản ghi ảnh, không cần nâng phiên bản cơ sở dữ liệu. Các thao tác ghi được xếp thứ tự; lưu chính thức và xóa bản nháp diễn ra trong cùng một giao dịch. Nếu thất bại, dữ liệu cũ và bản nháp vẫn còn để thử lại. Xóa ảnh cũng xóa bản nháp của ảnh đó. Ảnh gốc và EXIF không bị thay đổi.
+
+Khi sao lưu gặp lỗi, biểu mẫu hiển thị **Thử lại bản nháp** và vẫn cho phép nhập hoặc thử lưu. Nếu tải bản nháp thất bại, việc chỉnh sửa tạm khóa đến khi thử lại thành công để tránh ghi đè dữ liệu chưa đọc; vẫn có thể đóng lightbox. Trong khi bản nháp đang tải, sao lưu, lưu hoặc hủy, lightbox ngăn đóng hoặc chuyển ảnh. Khi còn thay đổi chưa lưu, ứng dụng hỏi trước khi đóng hoặc chuyển ảnh, kể cả bằng bàn phím hay vuốt; xác nhận rời đi vẫn giữ bản nháp đã sao lưu. Khi tải lại hoặc rời trang, trình duyệt được yêu cầu hiện cảnh báo tiêu chuẩn nhưng có thể không hiển thị, nhất là trên mobile.
+
+Bản nháp chỉ tồn tại trong cùng browser profile và origin. Đóng trang trước khi ghi xong có thể mất nội dung mới nhất; xóa hoặc bị trình duyệt thu hồi dữ liệu trang cũng làm mất bản nháp. Các tab dùng chung một bản nháp cho mỗi ảnh và biểu mẫu: lần sao lưu thành công cuối cùng có hiệu lực; lưu hoặc hủy sẽ xóa bản nháp chung. Các chỉnh sửa đồng thời không được gộp, vì vậy nên chỉ sửa một biểu mẫu trên một tab tại một thời điểm. Các tab Gallery khác được thông báo khi lưu dữ liệu chính thức.
+
+### Sao lưu và khôi phục Gallery
+
+Mở **Sao lưu thư viện**, chọn **Toàn bộ Gallery**, **Theo bộ sưu tập** hoặc **Chọn từng ảnh**, rồi chọn **Xuất bản sao lưu**. Lựa chọn này độc lập với bộ lọc Gallery. Số ảnh và dung lượng ảnh gốc được hiển thị trước khi xuất; kích thước cuối còn bao gồm manifest. Không thể xuất danh sách rỗng hoặc vượt giới hạn; với thư viện lớn, chọn và xuất từng đợt thủ công.
+
+Mỗi lần xuất tạo một file `.fujiframe` chứa byte ảnh gốc, tên file, thời điểm nhập, nhật ký, bộ sưu tập, recipe nhập tay và bản nháp của các ảnh được chọn. File không chứa chỉnh sửa Color Lab hay kết quả Studio. Lựa chọn bị đặt lại khi tải lại trang. Kiểm tra file đã tải xuống hoàn tất trước khi sử dụng làm bản sao lưu.
+
+Để khôi phục, mở Gallery trên trình duyệt đích, chọn **Chọn bản sao lưu**, kiểm tra số ảnh và kích thước, rồi chọn **Nhập … ảnh**. Ứng dụng kiểm tra cấu trúc, SHA-256 của từng ảnh, giải mã ảnh, tạo thumbnail mới và đọc EXIF khả dụng. ID, thumbnail URL và bản tóm tắt EXIF trong file không được tin dùng. Ảnh nhập nhận ID mới, không thay thế ảnh hiện có; nhập lại cùng file tạo bản sao trùng và liên kết ảnh cũ không trỏ đến bản ghi mới.
+
+Toàn bộ ảnh được kiểm tra trước khi thêm trong một giao dịch IndexedDB; dữ liệu lỗi hoặc lỗi lưu trữ sẽ từ chối cả đợt. Sau khi nhập thành công, các tab Gallery khác được thông báo. Khi xuất, danh sách ID được chốt tại thời điểm nhấn nút; metadata và ảnh gốc đã chọn được đọc trong cùng một snapshot. Ảnh không chọn không được đọc; nếu ảnh đã chọn biến mất trước snapshot, xuất sẽ thất bại. Các chỉnh sửa ở tab khác sau snapshot không được đưa vào. Hãy đợi xác nhận sao lưu bản nháp trước khi xuất.
+
+Định dạng phiên bản 1 hỗ trợ **1–500 ảnh**, tối đa **256 MiB mỗi file**, **32 MiB / 64 MP mỗi ảnh** và **4 MiB cho manifest**. Mọi xử lý diễn ra trong trình duyệt, không upload và không cần dependency mới, nhưng sử dụng bộ nhớ để kiểm tra và giải mã. Chưa có chia file tự động, loại trùng khi nhập, gộp dữ liệu, mã hóa hoặc mật khẩu.
+
+File bắt đầu bằng mười byte ASCII `FUJIFRAME\n`, tiếp theo là độ dài manifest số nguyên không dấu 4 byte little-endian, JSON UTF-8 và các byte ảnh gốc nối tiếp. Manifest chứa `format: "fujiframe-gallery"`, `version: 1`, `createdAt` và danh sách `photos` có thứ tự. Mỗi mục gồm các trường nhập tay/bản nháp được cho phép, `size` và SHA-256 dạng hex chữ thường; vị trí ảnh được xác định theo thứ tự và kích thước. Phiên bản không hỗ trợ, giới hạn không hợp lệ, dữ liệu bị cắt hoặc byte dư đều bị từ chối. Lưu ảnh nhị phân tránh tăng kích thước do base64.
+
+## Color Lab
+
+Chọn hoặc kéo thả một ảnh JPEG, PNG hay WebP, tối đa **32 MiB / 64 MP**. Xử lý diễn ra trong trình duyệt, không gọi backend. Preview giữ tỷ lệ gốc, giới hạn cạnh dài **1.600 px** và dùng canvas sRGB 8-bit. Trình duyệt quyết định hướng ảnh, chuyển đổi màu và khung hình hiển thị của ảnh động; đây không phải trình sửa RAW hoặc wide-gamut.
+
+- **Exposure** từ -3 đến +3 EV: giải mã sRGB sang ánh sáng tuyến tính, nhân với `2^EV`, giới hạn về [0,1] rồi mã hóa lại sRGB.
+- **Contrast** từ -100 đến +100: áp dụng độ dốc `2^(contrast/100)` quanh trung điểm mã hóa 0,5 rồi giới hạn giá trị.
+- **Highlights/Shadows** dùng độ lệch theo trọng số độ sáng; **Temperature/Tint** dịch các kênh màu đơn giản. **Saturation/Vibrance** và tám dải HSL hoạt động trong không gian HSL.
+- Ba điểm **Tone Curve** điều chỉnh đầu ra tại 25%, 50% và 75%, nội suy tuyến tính giữa các điểm. **Film Grain** thêm nhiễu đơn sắc xác định. Alpha được giữ nguyên.
+
+Các điều khiển là cách xử lý của dự án, không tái tạo chính xác Photoshop hay Fujifilm và không phục hồi vùng sáng đã bị cắt. Preset lấy cảm hứng từ Classic Chrome và Velvia chỉ là mô phỏng nghệ thuật. Chọn preset bắt đầu từ thiết lập trung tính; thay đổi slider chuyển sang chỉnh sửa tùy chỉnh.
+
+Mỗi thay đổi bắt đầu từ cùng pixel preview chưa sửa. **Xem trước** tạm hiển thị ảnh chưa chỉnh; đổi slider trở lại ảnh đã chỉnh. **Reset** đưa các điều khiển về không. Chuyển tab giữ phiên hiện tại; thay hoặc gỡ ảnh hay tải lại trang sẽ xóa chỉnh sửa. Kết quả không cập nhật phân tích Studio hoặc dữ liệu Gallery và không ghi lại ảnh gốc hay metadata.
+
+**Export PNG** tải ảnh preview đã chỉnh, kể cả khi đang xem ảnh trước chỉnh sửa. File xuất giới hạn ở độ phân giải preview, không chứa EXIF gốc và không thay thế ảnh nguồn.
+
+## Studio và API
+
+Trong AI Studio, chọn **Chọn ảnh** hoặc kéo thả một JPEG/PNG. Dùng **Đổi ảnh**, **Gỡ ảnh** hoặc **Thử đọc lại** để quản lý lựa chọn độc lập với Gallery. Chuyển giữa các khu vực giữ lựa chọn Studio trong phiên hiện tại.
+
+1. React tạo preview cục bộ. Thay ảnh xóa kết quả cũ và hủy yêu cầu upload đang chờ từ giao diện.
+2. Frontend gửi một trường multipart `file` tới `POST /api/images/upload`; Vite chuyển tiếp `/api` tới FastAPI trên loopback.
+3. Backend nhận tối đa **32 MiB** và **64.000.000 pixel**. Pillow nhận diện định dạng từ nội dung, kiểm tra cấu trúc và giải mã trước khi trả metadata và phân tích. Chiều rộng/cao là lưới pixel lưu trữ trước khi xoay hiển thị theo EXIF.
+4. File chỉ được xử lý trong phạm vi request; multipart parser có thể ghi tạm file lớn. Tải lại trang xóa lựa chọn Studio; ảnh Gallery vẫn nằm trong IndexedDB.
+
+Ví dụ phần metadata từ một lần kiểm tra JPEG trước đây; response hiện còn có `analysis`:
 
 ```json
 {"format": "JPEG", "width": 75, "height": 125, "size_bytes": 821}
 ```
 
-| HTTP status | Meaning |
+| HTTP | Ý nghĩa |
 | --- | --- |
-| 200 | The service read the image successfully. |
-| 400 | The multipart form is invalid or contains extra files or text fields. |
-| 413 | The request, file size or pixel count exceeds its limit. |
-| 415 | The content could not be identified as a supported image. |
-| 422 | The file is missing, empty, or recognized but corrupt. |
+| 200 | Đọc ảnh thành công. |
+| 400 | Form multipart không hợp lệ hoặc có thêm file/trường văn bản. |
+| 413 | Request, dung lượng file hoặc số pixel vượt giới hạn. |
+| 415 | Không nhận diện được nội dung là định dạng ảnh được hỗ trợ. |
+| 422 | Thiếu file, file rỗng hoặc file được nhận diện nhưng hỏng. |
 
-## Verify the project
+### Histogram và phân bố sáng
 
-### Explainable editing suggestions
+`analysis` gồm `red`, `green`, `blue`, `brightness` (mỗi mảng 256 số đếm), `pixel_count`, `mean_brightness` từ 0–255 và `transparency_composited`. Tổng mỗi kênh bằng số pixel. Toàn bộ ảnh được tính theo các tile tối đa 1024 × 1024 để giới hạn bộ nhớ chuyển đổi bổ sung; bản thân việc giải mã vẫn cần bộ nhớ cho ảnh gốc.
 
-The upload response includes `recommendations`, each with `id`, `title`, `reason` and `consideration`. Rules live separately in `backend/app/services/recommendations.py`. They suggest directions, not editor-specific slider values:
+Độ sáng dùng luma BT.601 làm tròn của Pillow, `Y′ = 0.299R + 0.587G + 0.114B`. Giá trị trung bình bằng tổng tích từng mức và số pixel ở mức đó, chia tổng số pixel. Đây là luma đã mã hóa, không phải độ chói tuyến tính hay điểm chất lượng nghệ thuật. Xem [tài liệu chuyển đổi của Pillow](https://pillow.readthedocs.io/en/stable/reference/Image.html#PIL.Image.Image.convert).
 
-- Near-black fraction at least 10%: consider lifting Shadows if darker tones are not intentional.
-- Near-white fraction at least 10%: consider lowering Highlights if brighter tones are not intentional.
-- Luma P5–P95 span strictly between 0 and 60, and standard deviation below 20: consider a small Contrast increase.
-- Mean HSV saturation strictly between 0 and 15%: consider a small Saturation increase. Exactly monochrome images receive no saturation prompt.
+Alpha và transparency key được ghép trên nền trắng để đo nên có thể khác preview nền tối. PNG grayscale 16-bit được giảm xuống 8-bit theo tỷ lệ cố định, không tự kéo giãn; các định dạng khác dùng kênh 8-bit do Pillow giải mã. ICC nhúng không được chuyển đổi, vì vậy ảnh wide-gamut hoặc CMYK có thể khác preview quản lý màu. PNG động chỉ phân tích khung đầu. Mỗi biểu đồ dùng đỉnh riêng cho trục dọc và ghi rõ giá trị đỉnh.
 
-These are project heuristics, not photography standards or defect diagnoses. Reasons show measurements and thresholds. No recovery of clipped detail is promised. White balance and sharpening suggestions are intentionally not inferred from channel means or neighbor differences. Suggestions inherit the measurement limitations described below.
+`analysis.exposure` chứa `minimum`, `maximum` bao gồm cả hai đầu, `pixel_count` và `fraction` chưa làm tròn từ 0 đến 1. Giao diện hiển thị phần trăm và số đếm chính xác. Các khoảng là quy ước của dự án:
 
-The Studio lets you dismiss and restore suggestions for the current result; changing the image or reloading clears that choice. Empty suggestions do not imply a perfect image. Nothing is automatically applied or saved to the original. Color Lab offers independent tonal and color previews; Studio suggestions are not applied automatically.
-
-### Studio sharpness reference
-
-`analysis.sharpness` contains `rms_neighbor_difference` (0–255 or null) and `pair_count`. It measures the square root of the mean squared luma difference across horizontal and vertical neighbors, without resizing. Pairs crossing 1024-pixel tile boundaries are omitted; this keeps intermediate memory bounded. Grayscale 16-bit and images without any neighbor pairs return null rather than a fabricated zero. Other modes use the existing 8-bit, white-composited luma conversion.
-
-This is a global detail indicator, not a focus verdict or quality score. Noise, contrast, scene texture, resolution and post-processing affect it. Compare only matching scenes and processing conditions. No sharpening is applied. ICC and initial-frame limitations still apply.
-
-### Studio color analysis
-
-`analysis.color` contains `mean_red`, `mean_green`, `mean_blue` (0–255), `mean_saturation` (0–1), and `saturation` (256 integer counts). Saturation is measured for each pixel using Pillow's 8-bit HSV conversion, then averaged; it is not computed from average RGB. In HSV, S is `(max(R,G,B) - min(R,G,B)) / max(R,G,B)`, or zero for black, quantized to 8-bit. Grayscale has zero saturation. Every pixel has equal weight. Opposing saturated colors can have a neutral RGB average, so channel means are not a white-balance diagnosis.
-
-The existing tile loop accumulates saturation after compositing alpha on white. It does not decode the image a second time, install another dependency or modify originals. The same ICC, initial-frame and 16-bit limitations apply as for the luma histogram. Neither a channel imbalance nor low saturation is automatically considered an error. Optional saturation suggestions use the separate rules above; no correction is applied.
-
-### Studio contrast analysis
-
-`analysis.contrast` reports the population `standard_deviation` of 8-bit luma, `percentile_05`, `percentile_95`, and their difference `percentile_span`. Percentiles use the nearest-rank rule: the first bin whose cumulative count reaches `ceil(p * pixel_count)`. These statistics reuse the full-image luma histogram, with no extra image decode or dependency. Constant-tone images have zero spread; equal black/white pixels have a standard deviation of 127.5. The percentile span reduces sensitivity to sparse extreme pixels, but does not guarantee exactly 90% coverage when values repeat.
-
-Values inherit the histogram's transparency, ICC and first-frame limitations. They describe global encoded-luma spread, not local contrast, scene dynamic range, or artistic quality. No automatic contrast correction is applied.
-
-### Studio histogram analysis
-
-The upload response adds `analysis`: `red`, `green`, `blue` and `brightness` (256 integer counts each), `pixel_count`, `mean_brightness` (0–255), and `transparency_composited`. Every channel sums to the pixel count. Counts cover the full decoded image, using tiles up to 1024 × 1024 to bound additional conversion memory; decoding still requires memory for the original image. No original file or EXIF is rewritten.
-
-Brightness uses Pillow's rounded BT.601 luma, `Y′ = 0.299R + 0.587G + 0.114B`. The mean is the sum of each level multiplied by its count, divided by the number of pixels. This is encoded luma, not linear-light luminance or an artistic quality score. See the [Pillow conversion documentation](https://pillow.readthedocs.io/en/stable/reference/Image.html#PIL.Image.Image.convert).
-
-Alpha and transparency keys are composited on white for measurement; the dark preview can look different. Grayscale 16-bit PNG values are reduced to 8-bit with a fixed scale, without auto-stretching. Other formats use Pillow's decoded 8-bit channels. Embedded ICC profiles are not transformed, so wide-gamut and CMYK measurements can differ from a color-managed preview. Animated PNG analysis covers only the initial frame. Each chart uses its own peak for the vertical scale, with that peak labeled. This is deterministic image processing, not machine learning; suggestions are generated separately from these measurements.
-
-### Tone distribution
-
-The response also includes `analysis.exposure`. Each range contains inclusive `minimum` and `maximum` luma levels, `pixel_count`, and an unrounded `fraction` between 0 and 1. The UI formats fractions as percentages and displays exact counts. Ranges are project conventions, not universal exposure standards:
-
-| Range | Inclusive luma levels |
+| Vùng | Mức luma |
 | --- | --- |
 | Shadows | 0–63 |
 | Midtones | 64–191 |
 | Highlights | 192–255 |
-| Near black | 0–5 |
-| Near white | 250–255 |
+| Gần đen | 0–5 |
+| Gần trắng | 250–255 |
 
-The three broad bands partition all analyzed pixels. Near-black/white are subsets and must not be added to that total. Rounded percentages may not sum to exactly 100%. Calculations reuse the existing luma histogram without decoding the image again and inherit its white alpha-compositing, ICC and first-frame limitations. These ratios do not establish sensor clipping, lost detail, exposure errors or artistic quality. No automatic adjustments or recommendations are applied.
+Ba vùng lớn chia toàn bộ pixel; gần đen/trắng là tập con, không cộng thêm vào tổng. Phần trăm làm tròn có thể không bằng đúng 100%. Các tỷ lệ kế thừa giới hạn của histogram và không chứng minh cháy cảm biến, mất chi tiết, lỗi phơi sáng hay chất lượng nghệ thuật.
 
-Boundary tests cover both sides of every threshold, weighted pixel counts, partition totals, invalid inputs and API serialization.
+### Tương phản, màu và độ nét
 
-### Test commands
+`analysis.contrast` gồm độ lệch chuẩn tổng thể `standard_deviation` của luma 8-bit, `percentile_05`, `percentile_95` và hiệu `percentile_span`. Phân vị dùng nearest-rank: bin đầu tiên có tổng tích lũy đạt `ceil(p * pixel_count)`. Ảnh đồng mức có độ phân tán bằng không; ảnh có số pixel đen và trắng bằng nhau có độ lệch chuẩn 127,5. Khoảng phân vị giảm ảnh hưởng của các pixel cực trị thưa, nhưng không đảm bảo đúng 90% khi giá trị lặp lại. Đây là độ phân tán luma toàn ảnh, không phải tương phản cục bộ, dynamic range của cảnh hay đánh giá nghệ thuật.
 
-Run these commands in a new PowerShell terminal from the project root after setup. The Backend tests generate their own images in memory.
+`analysis.color` gồm trung bình `mean_red`, `mean_green`, `mean_blue` từ 0–255, `mean_saturation` từ 0–1 và `saturation` gồm 256 số đếm. Độ bão hòa được tính cho từng pixel bằng HSV 8-bit của Pillow rồi lấy trung bình, với trọng số bằng nhau. Trong HSV, S là `(max(R,G,B) - min(R,G,B)) / max(R,G,B)`, bằng không với màu đen và được lượng tử hóa 8-bit. Ảnh xám có độ bão hòa bằng không. Màu bão hòa đối lập có thể cho trung bình RGB trung tính; trung bình kênh không phải chẩn đoán cân bằng trắng.
+
+`analysis.sharpness` gồm `rms_neighbor_difference` từ 0–255 hoặc null và `pair_count`: căn bậc hai của trung bình bình phương chênh lệch luma giữa pixel kề ngang/dọc, không đổi kích thước. Các cặp vượt ranh giới tile 1024 pixel được bỏ qua để giới hạn bộ nhớ. Ảnh grayscale 16-bit hoặc không có cặp kề trả null. Các chế độ khác dùng luma 8-bit đã ghép nền trắng. Đây là chỉ số chi tiết toàn ảnh, không phải kết luận lấy nét hay điểm chất lượng; nhiễu, tương phản, kết cấu, độ phân giải và hậu kỳ đều ảnh hưởng. Chỉ nên so sánh các cảnh và điều kiện xử lý tương đương.
+
+Các phép đo tái sử dụng vòng lặp tile hoặc histogram, không giải mã ảnh lần hai và kế thừa giới hạn alpha, ICC, khung đầu và 16-bit tương ứng. Không có chỉnh tương phản, màu hay độ nét tự động.
+
+### Gợi ý chỉnh sửa có giải thích
+
+Response có `recommendations`, mỗi mục gồm `id`, `title`, `reason` và `consideration`. Quy tắc được tách trong `backend/app/services/recommendations.py`, đề xuất hướng chỉnh thay vì giá trị slider cụ thể:
+
+- Vùng gần đen từ 10% trở lên: cân nhắc tăng Shadows nếu vùng tối không phải chủ ý.
+- Vùng gần trắng từ 10% trở lên: cân nhắc giảm Highlights nếu vùng sáng không phải chủ ý.
+- Khoảng luma P5–P95 lớn hơn 0 và nhỏ hơn 60, đồng thời độ lệch chuẩn dưới 20: cân nhắc tăng nhẹ Contrast.
+- Độ bão hòa HSV trung bình lớn hơn 0 và nhỏ hơn 15%: cân nhắc tăng nhẹ Saturation. Ảnh đơn sắc hoàn toàn không nhận gợi ý này.
+
+Đây là heuristic của dự án, không phải tiêu chuẩn nhiếp ảnh hay chẩn đoán lỗi. Lý do hiển thị phép đo và ngưỡng; hệ thống không hứa phục hồi chi tiết bị cắt, không suy đoán cân bằng trắng hoặc tăng nét từ trung bình kênh hay chênh lệch pixel kề. Có thể ẩn và khôi phục gợi ý trong kết quả hiện tại; đổi ảnh hoặc tải lại xóa lựa chọn đó. Không có gợi ý không có nghĩa ảnh hoàn hảo. Không điều chỉnh nào tự áp dụng hoặc ghi lên ảnh gốc; Color Lab hoạt động độc lập.
+
+## Kiểm thử
+
+Sau khi cài đặt, chạy từ thư mục gốc trong PowerShell. Test backend tự tạo ảnh trong bộ nhớ.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q
@@ -147,10 +190,30 @@ npm.cmd test
 Pop-Location
 ```
 
-The API routes live in `backend/app/api`, and Pillow inspection lives in `backend/app/image_processing`. The React upload interface lives in `frontend/src/components`, with the API call in `frontend/src/services`.
+Test bao gồm các ngưỡng phân bố sáng, số pixel có trọng số, tổng các vùng, đầu vào không hợp lệ và serialization API. Test frontend kiểm tra, trong số các phần khác, xử lý màu, nhật ký, recipe và định dạng sao lưu.
 
-### Local photo detail pages
+Khi Vite đang chạy và các thay đổi frontend đang phát triển có mặt, mở [test lưu bản nháp Gallery](http://127.0.0.1:5173/tests/gallery-drafts.html) để chạy sáu kiểm tra IndexedDB: bảo toàn ảnh gốc/EXIF, bản nháp độc lập, lưu nguyên tử và rollback, đầu vào sai, ghi sau khi xóa ảnh. Mở [test sao lưu Gallery](http://127.0.0.1:5173/tests/gallery-backup.html) để chạy tám kiểm tra với PNG được tạo tự động, gồm xuất/nhập lặp, chỉ đọc blob đã chọn và rollback khi gặp lỗi. Các trang tự dọn fixture có ID riêng, chạy tách biệt với `npm test` và không nằm trong production build.
 
-Choose **Chi tiết** below a Gallery photo to open its full-size image, saved journal, EXIF summary and Film Recipe on a dedicated page. The hash URL supports reload and browser Back/Forward without server routing. Missing images show an error with a retry action. Return to the Gallery lightbox to edit entries.
+Để kiểm tra giao diện, dùng origin phát triển riêng, ví dụ Vite cổng 5174. Thử ba phạm vi xuất độc lập với bộ lọc Gallery; xác nhận bỏ chọn tất cả vô hiệu hóa xuất, nhập bản sao thử, mở lại bản nháp và kiểm tra file hỏng không làm thay đổi thư viện. Với biểu mẫu, chỉnh cả hai, đợi xác nhận sao lưu, tải lại và mở ảnh; kiểm tra khôi phục độc lập, hủy một bản nháp và lưu bản còn lại. Kiểm tra đóng/mở và chuyển ảnh trên desktop lẫn mobile. Các trường hợp lỗi lưu trữ hoặc ghi chậm cần fault injection trong trình duyệt; test service thành công không thay thế các kiểm tra tương tác này.
 
-These links refer to browser-local IndexedDB records: they do not publish photos or transfer them to another browser, device or origin. No new dependencies are required.
+## Cấu trúc dự án
+
+```text
+backend/
+  app/api/               API và xử lý request
+  app/image_processing/  Đọc và đo ảnh bằng Pillow
+  app/services/          Quy tắc gợi ý chỉnh sửa
+  tests/                 Kiểm thử backend
+frontend/
+  src/components/        Giao diện React
+  src/services/          Xử lý ảnh, lưu trữ và kết nối API
+  src/hooks/             Hook cho giao diện
+  tests/                 Trang kiểm thử IndexedDB trong trình duyệt
+```
+
+## Quyền riêng tư và giới hạn
+
+- Gallery thuộc browser profile và origin hiện tại: `localhost` và `127.0.0.1` là hai thư viện riêng. Xóa dữ liệu trang hoặc chính sách thu hồi dung lượng có thể xóa ảnh và bản nháp. Luôn giữ ảnh nguồn riêng.
+- Bản sao lưu chứa ảnh gốc với toàn bộ metadata nhúng, có thể bao gồm GPS, cùng địa điểm và bản nháp nhập tay. Giữ file riêng tư. SHA-256 giúp phát hiện hỏng dữ liệu ảnh ngoài ý muốn, không xác thực nguồn gốc hay ngăn chỉnh sửa nội dung.
+- Ảnh Gallery và Color Lab được xử lý cục bộ trong trình duyệt; Studio gửi ảnh đến backend FastAPI cục bộ. Không có thao tác nào tự công khai ảnh.
+- Phân tích là phép đo và quy tắc xác định, không đánh giá giá trị nghệ thuật. Ảnh high-key, low-key hay ít bão hòa có thể là lựa chọn có chủ ý.
